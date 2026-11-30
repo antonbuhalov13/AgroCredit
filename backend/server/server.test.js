@@ -39,7 +39,10 @@ test('ошибки файла: заголовок, кавычки, число п
   assert.throws(() => validateCsv(Buffer.from([0xff, 0xfe, 0x41]), ctx), e => e.code === 'INVALID_ENCODING');
 });
 test('BOM и пустые строки в конце допускаются', () => {
-  const buf = Buffer.concat([Buffer.from('\uFEFF'), data('control_applications.csv'), Buffer.from('\r\n\r\n')]);
+  // Фикстура хранится с BOM ради Excel; оставляем ровно один BOM и добавляем хвостовые пустые строки.
+  const raw = data('control_applications.csv');
+  const body = raw[0] === 0xef && raw[1] === 0xbb && raw[2] === 0xbf ? raw.subarray(3) : raw;
+  const buf = Buffer.concat([Buffer.from('\uFEFF'), body, Buffer.from('\r\n\r\n')]);
   assert.strictEqual(validateCsv(buf, ctx).length, 14);
 });
 test('форма: JSON-числа, id и дату назначает сервер', () => {
