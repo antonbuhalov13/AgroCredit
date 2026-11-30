@@ -43,6 +43,7 @@ const agroApi = (() => {
       setupNavigation,
       getDictionaries: () => request('/dictionaries'),
       getAnalytics: (filters, signal) => post('/analytics', filters, signal),
+      getExplanation: (snapshotId, signal) => post('/analytics/explain', { snapshot_id: snapshotId }, signal),
       submitApplication: (application) => post('/applications', application),
       uploadCsv(file) {
          const body = new FormData();

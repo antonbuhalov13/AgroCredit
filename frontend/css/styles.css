@@ -613,6 +613,23 @@ button:focus-visible, .field :is(input, select):focus-visible, .table-scroll:foc
    margin: .75rem 0 0;
 }
 
+.explanation h2, .explanation h3 {
+   margin: 0;
+   font-size: 1rem;
+}
+
+#explanation-summary p, .explanation-observation p {
+   margin: .5rem 0 0;
+}
+
+.explanation-observation {
+   margin-top: 1rem;
+   padding: .8rem 1rem;
+   background: #f2f7f3;
+   border-left: 3px solid var(--green);
+   border-radius: .25rem;
+}
+
 #details td:not(:first-child) {
    white-space: nowrap;
    font-variant-numeric: tabular-nums;

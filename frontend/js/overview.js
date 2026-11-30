@@ -20,6 +20,16 @@ const charts = document.querySelector('#charts');
 const detailsPanel = document.querySelector('#details-panel');
 const emptyResults = document.querySelector('#empty-results');
 const announcement = document.querySelector('#announcement');
+const explanation = document.querySelector('#explanation');
+const explanationStatus = document.querySelector('#explanation-status');
+const explanationSummary = document.querySelector('#explanation-summary');
+const explanationObservation = document.querySelector('#explanation-observation');
+const observationText = document.querySelector('#observation-text');
+const observationSource = document.querySelector('#observation-source');
+const explanationActions = document.querySelector('#explanation-actions');
+const copyExplanation = document.querySelector('#copy-explanation');
+const copyStatus = document.querySelector('#explanation-copy-status');
+const refreshExplanation = document.querySelector('#refresh-explanation');
 let groups = overviewDemo.groups;
 let defaultPeriod = ['0', '5'];
 let pendingRequest;
@@ -258,6 +268,62 @@ function mapAnalytics(response, type) {
    };
 }
 
+function resetExplanation(hidden = true) {
+   explanation.hidden = hidden;
+   explanationStatus.textContent = '';
+   explanationStatus.dataset.error = 'false';
+   explanationSummary.replaceChildren();
+   explanationObservation.hidden = explanationActions.hidden = true;
+   copyExplanation.hidden = refreshExplanation.hidden = true;
+   copyStatus.textContent = '';
+   observationText.textContent = observationSource.textContent = '';
+}
+
+async function loadExplanation(snapshotId, controller) {
+   resetExplanation(false);
+   if (typeof snapshotId !== 'string' || !snapshotId) {
+      explanationStatus.textContent = 'Сервер не предоставил пояснение для выбранной выборки.';
+      return;
+   }
+   explanationStatus.textContent = 'Загружаем пояснение…';
+   try {
+      const result = await agroApi.getExplanation(snapshotId, controller.signal);
+      if (controller.signal.aborted || controller !== pendingRequest) return;
+      if (result.contract_version !== 'analytics-explanation-v2') {
+         throw new Error('Сервер вернул неподдерживаемую версию пояснения.');
+      }
+      if (result.status === 'not_available') {
+         explanationStatus.textContent = 'Пояснение недоступно для выбранной выборки.';
+         return;
+      }
+      if (!['ok', 'fallback'].includes(result.status) || !Array.isArray(result.paragraphs)
+         || !result.paragraphs.length || !result.paragraphs.every((paragraph) => typeof paragraph === 'string')) {
+         throw new Error('Сервер вернул пояснение в неожиданном формате.');
+      }
+      explanationSummary.replaceChildren(...result.paragraphs.map((text) => {
+         const paragraph = document.createElement('p');
+         paragraph.textContent = text;
+         return paragraph;
+      }));
+      explanationStatus.textContent = result.status === 'fallback' ? 'Показано шаблонное пояснение.' : '';
+      copyExplanation.hidden = explanationActions.hidden = false;
+      if (typeof result.observation?.paragraph === 'string' && result.observation.paragraph) {
+         observationText.textContent = result.observation.paragraph;
+         observationSource.textContent = result.source === 'model' ? 'С участием ИИ' : 'Шаблонное наблюдение';
+         explanationObservation.hidden = false;
+      }
+   } catch (error) {
+      if (controller.signal.aborted || controller !== pendingRequest) return;
+      if (error.status === 410) {
+         explanationStatus.textContent = 'Срок действия выборки истёк. Обновите аналитику, чтобы получить пояснение.';
+         refreshExplanation.hidden = explanationActions.hidden = false;
+      } else {
+         explanationStatus.textContent = error.message;
+      }
+      explanationStatus.dataset.error = 'true';
+   }
+}
+
 async function loadOverview(selection) {
    appliedFilters = selection;
    if (!agroApi.enabled) {
@@ -267,6 +333,7 @@ async function loadOverview(selection) {
    pendingRequest?.abort();
    const controller = new AbortController();
    pendingRequest = controller;
+   resetExplanation();
    currentData = null;
    metrics.replaceChildren();
    charts.hidden = detailsPanel.hidden = emptyResults.hidden = true;
@@ -282,7 +349,9 @@ async function loadOverview(selection) {
          profession: selection.type === 'individual' && selection.category ? Number(selection.category) : null,
          company_industry: selection.type === 'company' && selection.category ? Number(selection.category) : null,
       }, controller.signal);
-      if (!controller.signal.aborted) render(selection, mapAnalytics(result, selection.type));
+      if (controller.signal.aborted) return;
+      render(selection, mapAnalytics(result, selection.type));
+      void loadExplanation(result.snapshot_id, controller);
    } catch (error) {
       if (controller.signal.aborted) return;
       summary.textContent = announcement.textContent = '';
@@ -379,5 +448,17 @@ for (const button of detailButtons) {
    });
 }
 
+refreshExplanation.addEventListener('click', () => filters.requestSubmit());
+copyExplanation.addEventListener('click', async () => {
+   const request = pendingRequest;
+   const paragraphs = Array.from(explanationSummary.children, (paragraph) => paragraph.textContent);
+   if (!explanationObservation.hidden) paragraphs.push(observationText.textContent, observationSource.textContent);
+   try {
+      await navigator.clipboard.writeText(paragraphs.join('\n\n'));
+      if (request === pendingRequest) copyStatus.textContent = 'Пояснение скопировано.';
+   } catch {
+      if (request === pendingRequest) copyStatus.textContent = 'Выделите текст пояснения и скопируйте вручную.';
+   }
+});
 
 initialize();

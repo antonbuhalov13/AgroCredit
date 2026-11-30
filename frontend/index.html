@@ -84,6 +84,21 @@
             <table id="details"></table>
          </div>
       </section>
+      <section class="card detail-card explanation" id="explanation" aria-labelledby="explanation-title" hidden>
+         <h2 id="explanation-title">Пояснение к выборке</h2>
+         <p id="explanation-status" class="feedback" role="status"></p>
+         <div id="explanation-summary"></div>
+         <div id="explanation-observation" class="explanation-observation" hidden>
+            <h3>Наблюдение</h3>
+            <p id="observation-text"></p>
+            <p id="observation-source" class="caption"></p>
+         </div>
+         <div class="actions" id="explanation-actions" hidden>
+            <button type="button" class="secondary" id="copy-explanation" hidden>Скопировать пояснение</button>
+            <button type="button" class="secondary" id="refresh-explanation" hidden>Обновить аналитику</button>
+         </div>
+         <p class="feedback" id="explanation-copy-status" role="status"></p>
+      </section>
       <footer>АгроКредит · Учебный прототип</footer>
    </main>
 </body>
