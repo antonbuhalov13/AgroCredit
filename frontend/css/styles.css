@@ -237,8 +237,12 @@ h1 {
    padding: .9rem 1.15rem;
 }
 
-.metric + .metric {
+.metric:not(:nth-child(3n + 1)) {
    border-left: 1px solid var(--border);
+}
+
+.metric:nth-child(n + 4) {
+   border-top: 1px solid var(--border);
 }
 
 .metric h2 {
@@ -587,6 +591,10 @@ button:focus-visible, .field :is(input, select):focus-visible, .table-scroll:foc
    margin: 0;
 }
 
+.detail-note {
+   margin: .75rem 0 0;
+}
+
 #details td:not(:first-child) {
    white-space: nowrap;
    font-variant-numeric: tabular-nums;
@@ -643,7 +651,7 @@ button:focus-visible, .field :is(input, select):focus-visible, .table-scroll:foc
       grid-template-columns: 1fr;
    }
 
-   .metric + .metric {
+   .metric:nth-child(n + 2) {
       border-left: 0;
       border-top: 1px solid var(--border);
    }

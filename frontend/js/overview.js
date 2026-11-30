@@ -2,6 +2,8 @@ const months = ['Январь', 'Февраль', 'Март', 'Апрель', '�
 const numbers = new Intl.NumberFormat('ru-RU');
 const rubles = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const percentages = new Intl.NumberFormat('ru-RU', { style: 'percent', maximumFractionDigits: 1 });
+const decimals = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
+const points = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1, signDisplay: 'exceptZero' });
 const metrics = document.querySelector('#metrics');
 const trend = document.querySelector('#trend');
 const regions = document.querySelector('#regions');
@@ -11,6 +13,8 @@ const filterError = document.querySelector('#filter-error');
 const categoryLabel = document.querySelector('#category-label');
 const detailButtons = document.querySelectorAll('.detail-modes button');
 const details = document.querySelector('#details');
+const detailsNote = document.querySelector('#details-note');
+const structureButton = document.querySelector('[data-view="structure"]');
 const summary = document.querySelector('#selection-summary');
 const charts = document.querySelector('#charts');
 const detailsPanel = document.querySelector('#details-panel');
@@ -23,7 +27,8 @@ let appliedFilters;
 let currentData;
 let detailView = 'monthly';
 
-const formatValue = (formatter, value) => value === null ? '—' : formatter.format(value);
+const formatValue = (formatter, value, unit = '') => Number.isFinite(value) ? formatter.format(value) + unit : 'Нет данных';
+const shareFraction = (percent) => Number.isFinite(percent) ? percent / 100 : null;
 const escapeText = (text) => String(text).replace(/[&<>"']/g, (character) => ({
    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[character]);
@@ -64,28 +69,67 @@ function renderTrend(monthly) {
    </svg>`;
 }
 
-function renderDetails() {
-   if (!currentData) return;
-   const monthly = detailView === 'monthly';
-   details.classList.toggle('distribution-table', !monthly);
+function monthlyDetails() {
+   const server = agroApi.enabled;
+   const individual = appliedFilters.type === 'individual';
+   const financialLabel = individual ? 'Средний доход, ₽/мес.' : 'Средняя выручка, ₽/год';
+   const headers = ['Месяц', 'Заявки', 'Изменение числа заявок', server ? 'Средняя сумма' : 'Медианная сумма'];
+   if (server) headers.push('Изменение суммы', financialLabel, individual ? 'Изменение дохода' : 'Изменение выручки');
+   const rows = currentData.monthly.map((row, index) => {
+      const previous = currentData.monthly[index - 1]?.count;
+      const change = server ? row.countChange : previous ? (row.count - previous) / previous : null;
+      const cells = [monthLabel(row.month), numbers.format(row.count), formatValue(percentages, change),
+         formatValue(rubles, server ? row.amountMean : row.amountMedian)];
+      if (server) cells.push(formatValue(percentages, row.amountChange), formatValue(rubles, row.financialMean),
+         formatValue(percentages, row.financialChange));
+      return cells;
+   });
+   return { title: 'Итоги по месяцам', headers, rows };
+}
+
+function structureDetails() {
+   const individual = appliedFilters.type === 'individual';
+   return {
+      title: 'Помесячная структура заявок',
+      headers: ['Месяц', individual ? 'Профессия' : 'Сфера деятельности', 'Заявки', 'Доля в месяце', 'Изменение доли'],
+      rows: currentData.structure.map((row) => [
+         monthLabel(row.month), row.label, numbers.format(row.count), formatValue(percentages, row.share),
+         formatValue(points, row.shareChange, ' п. п.'),
+      ]),
+   };
+}
+
+function distributionDetails() {
    const titles = {
-      monthly: 'Итоги по месяцам',
       category: appliedFilters.type === 'individual' ? 'Распределение по профессиям' : 'Распределение по сферам',
       purpose: 'Распределение по целям кредита',
       product: 'Распределение по кредитным продуктам',
    };
-   const headers = monthly
-      ? ['Месяц', 'Заявки', 'Изменение к прошлому месяцу', agroApi.enabled ? 'Средняя сумма' : 'Медианная сумма']
-      : ['Категория', 'Заявки', 'Доля в выборке'];
-   const dataRows = monthly ? currentData.monthly.map(({ month, count, amountMedian, amountMean, countChange }, index) => {
-      const previous = currentData.monthly[index - 1]?.count;
-      const change = agroApi.enabled ? countChange : previous ? (count - previous) / previous : null;
-      return [monthLabel(month), numbers.format(count), formatValue(percentages, change), formatValue(rubles, agroApi.enabled ? amountMean : amountMedian)];
-   }) : currentData[detailView].map(({ label, count, share }) => [label, numbers.format(count), percentages.format(share)]);
-   const body = dataRows.map(([label, ...cells]) =>
-      `<tr><th scope="row">${escapeText(label)}</th>${cells.map((cell) => `<td>${cell}</td>`).join('')}</tr>`
+   return {
+      title: titles[detailView],
+      headers: ['Категория', 'Заявки', 'Доля в выборке'],
+      rows: currentData[detailView].map(({ label, count, share, leadingPurpose }) => [
+         leadingPurpose ? label + ' (лидирующая цель)' : label, numbers.format(count), formatValue(percentages, share),
+      ]),
+   };
+}
+
+function renderDetails() {
+   if (!currentData) return;
+   const monthly = detailView === 'monthly';
+   const structure = detailView === 'structure';
+   details.classList.toggle('distribution-table', !monthly && !structure);
+   const partial = currentData.partialMonths || [];
+   const notes = [];
+   if (structure) notes.push('Изменение доли рассчитано к предыдущему календарному месяцу и указано в процентных пунктах.');
+   if ((monthly || structure) && partial.length) notes.push(`Неполные месяцы сравнивайте с осторожностью: ${partial.map((month) => monthLabel(month)).join(', ')}.`);
+   detailsNote.textContent = notes.join(' ');
+   detailsNote.hidden = !notes.length;
+   const { title, headers, rows } = monthly ? monthlyDetails() : structure ? structureDetails() : distributionDetails();
+   const body = rows.map(([label, ...cells]) =>
+      `<tr><th scope="row">${escapeText(label)}</th>${cells.map((cell) => `<td>${escapeText(cell)}</td>`).join('')}</tr>`
    ).join('');
-   details.innerHTML = `<caption>${titles[detailView]}</caption>
+   details.innerHTML = `<caption>${title}</caption>
       <thead><tr>${headers.map((header) => `<th scope="col">${header}</th>`).join('')}</tr></thead>
       <tbody>${body || `<tr><td colspan="${headers.length}">Нет данных</td></tr>`}</tbody>`;
 }
@@ -94,11 +138,26 @@ function render(selection, data) {
    currentData = data;
    const { count } = data;
    const isIndividual = selection.type === 'individual';
-   const countCard = [isIndividual ? 'Аграрные заявки' : 'Заявки предприятий', numbers.format(count), 'За выбранный период'];
+   const countCard = [isIndividual ? 'Аграрные заявки' : 'Заявки сельхозпредприятий', numbers.format(count), 'За выбранный период'];
    const amountCard = ['Медианная сумма кредита', formatValue(rubles, data.amountMedian), 'Запрашиваемая сумма'];
    const cards = isIndividual
       ? [countCard, ['Доля аграрных заявок', formatValue(percentages, data.agriculturalShare), 'Среди всех заявок физлиц за тот же период и регион'], amountCard]
       : [countCard, amountCard, ['Медианная выручка', formatValue(rubles, data.revenueMedian), 'Годовая выручка предприятий']];
+   if (agroApi.enabled) {
+      cards.push(['Средняя сумма кредита', formatValue(rubles, data.amountMean), 'За выбранный период'],
+         ['Средний срок кредита', formatValue(decimals, data.termMean, ' мес.'), 'За выбранный период']);
+      if (isIndividual) {
+         cards.push(
+            ['Все заявки физлиц', formatValue(numbers, data.allIndividualCount), 'За тот же период и регион'],
+            ['Средний доход', formatValue(rubles, data.financialMean, '/мес.'), 'Месячный доход аграрных физлиц'],
+            ['Медианный доход', formatValue(rubles, data.financialMedian, '/мес.'), 'Месячный доход аграрных физлиц'],
+            ['Среднее отношение суммы к доходу', formatValue(decimals, data.amountIncomeRatio, '×'),
+               `Заявок с нулевым доходом, исключённых из расчёта: ${formatValue(numbers, data.ratioExcluded)}`],
+         );
+      } else {
+         cards.push(['Средняя выручка', formatValue(rubles, data.financialMean, '/год'), 'Годовая выручка предприятий']);
+      }
+   }
 
    metrics.innerHTML = cards.map(([title, value, hint]) =>
       `<article class="metric"><h2>${title}</h2><strong>${value}</strong><p class="caption">${hint}</p></article>`
@@ -107,6 +166,7 @@ function render(selection, data) {
    charts.hidden = !count;
    emptyResults.hidden = Boolean(count);
    detailsPanel.hidden = false;
+   structureButton.hidden = !agroApi.enabled;
    if (count) {
       renderTrend(data.monthly);
       regions.innerHTML = data.region.map(({ label, count, share }) =>
@@ -148,25 +208,53 @@ function readFilters() {
    };
 }
 
+function dimensionLabels(type, dimension) {
+   const group = groups[type];
+   if (dimension === 'profession' || dimension === 'company_industry') return group.categories;
+   if (dimension === 'purpose') return group.purposes;
+   if (dimension === 'product_type') return group.products;
+   return {};
+}
+
+function rowLabel(type, dimension, category) {
+   const labels = dimensionLabels(type, dimension);
+   return Object.hasOwn(labels, category) ? labels[category] : category;
+}
+
 function mapAnalytics(response, type) {
    const { metrics, monthly, distributions } = response;
-   const group = groups[type];
-   const share = (percent) => percent === null ? null : percent / 100;
-   const mapDimension = (dimension, labels) => distributions.filter((row) => row.dimension === dimension)
-      .map(({ category, count, share_pct }) => ({ label: labels?.[category] || category, count, share: share(share_pct) }))
+   const financial = type === 'individual' ? 'income' : 'revenue';
+   const mapDimension = (dimension) => distributions.filter((row) => row.dimension === dimension)
+      .map(({ category, count, share_pct, is_leading_purpose }) => ({
+         label: rowLabel(type, dimension, category), count, share: shareFraction(share_pct), leadingPurpose: is_leading_purpose,
+      }))
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'ru'));
    return {
       count: metrics.count,
-      agriculturalShare: share(metrics.agricultural_share_pct ?? null),
+      agriculturalShare: shareFraction(metrics.agricultural_share_pct),
+      allIndividualCount: metrics.all_individual_count,
       amountMedian: metrics.amount_median,
-      revenueMedian: metrics.revenue_median ?? null,
-      monthly: monthly.map(({ month, count, count_change_pct, amount_mean }) => ({
-         month, count, countChange: share(count_change_pct), amountMean: amount_mean,
+      amountMean: metrics.amount_mean,
+      termMean: metrics.term_mean,
+      revenueMedian: metrics.revenue_median,
+      financialMean: metrics[financial + '_mean'],
+      financialMedian: metrics[financial + '_median'],
+      amountIncomeRatio: metrics.amount_income_ratio_mean,
+      ratioExcluded: metrics.ratio_excluded,
+      partialMonths: response.meta?.partial_months || [],
+      monthly: monthly.map((row) => ({
+         month: row.month, count: row.count, countChange: shareFraction(row.count_change_pct), amountMean: row.amount_mean,
+         amountChange: shareFraction(row.amount_change_pct), financialMean: row[financial + '_mean'],
+         financialChange: shareFraction(row[financial + '_change_pct']),
+      })),
+      structure: (response.monthly_structure || []).map((row) => ({
+         month: row.month, label: rowLabel(type, row.dimension, row.category),
+         count: row.count, share: shareFraction(row.share_pct), shareChange: row.share_change_pp,
       })),
       region: mapDimension('region'),
-      category: mapDimension(type === 'individual' ? 'profession' : 'company_industry', group.categories),
-      purpose: mapDimension('purpose', group.purposes),
-      product: mapDimension('product_type', group.products),
+      category: mapDimension(type === 'individual' ? 'profession' : 'company_industry'),
+      purpose: mapDimension('purpose'),
+      product: mapDimension('product_type'),
    };
 }
 
@@ -290,5 +378,6 @@ for (const button of detailButtons) {
       renderDetails();
    });
 }
+
 
 initialize();
