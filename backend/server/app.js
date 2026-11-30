@@ -1,5 +1,6 @@
 // Общий каркас Express: подключаем модули. Своя строка у каждого участника, чужие файлы не правим.
 const express = require('express');
+const path = require('node:path');
 const { errorHandler } = require('./http');
 const app = express();
 
@@ -12,8 +13,10 @@ app.use((req, res, next) => {
 app.use(express.json({ limit: '100kb' }));                  // общий разбор JSON для всех маршрутов
 
 app.use('/api', require('./routes/applications'));          // словари, заявки, загрузка CSV
-app.use('/api', require('./routes/analytics'));             // POST /api/analytics (модуль аналитики)
-// app.use('/api/ai', require('./routes/ai'));              // ИИ — когда будет готов
+app.use('/api', require('./routes/analytics'));             // аналитика и пояснения по снимку
+
+// Один origin для страниц и API сохраняет сессионную cookie в запросах пояснений.
+app.use(express.static(path.join(__dirname, '../../frontend')));
 
 app.use(errorHandler);                                       // всегда последним
 module.exports = app;
