@@ -8,6 +8,7 @@
    <link rel="stylesheet" href="css/styles.css">
    <script src="js/api.js" defer></script>
    <script src="js/overview-demo.js" defer></script>
+   <script src="js/reports.js" defer></script>
    <script src="js/overview.js" defer></script>
 </head>
 <body>
@@ -98,6 +99,13 @@
             <button type="button" class="secondary" id="refresh-explanation" hidden>Обновить аналитику</button>
          </div>
          <p class="feedback" id="explanation-copy-status" role="status"></p>
+      </section>
+      <section class="card detail-card export-panel" id="analytics-exports" aria-labelledby="exports-title" hidden>
+         <h2 id="exports-title">Отчёты по выборке</h2>
+         <div class="actions">
+            <button type="button" class="secondary" data-report="summary">Скачать сводку CSV</button>
+            <button type="button" class="secondary" data-report="monthly">Скачать динамику CSV</button>
+         </div>
       </section>
       <footer>АгроКредит · Учебный прототип</footer>
    </main>

@@ -30,11 +30,13 @@ const explanationActions = document.querySelector('#explanation-actions');
 const copyExplanation = document.querySelector('#copy-explanation');
 const copyStatus = document.querySelector('#explanation-copy-status');
 const refreshExplanation = document.querySelector('#refresh-explanation');
+const exportsPanel = document.querySelector('#analytics-exports');
 let groups = overviewDemo.groups;
 let defaultPeriod = ['0', '5'];
 let pendingRequest;
 let appliedFilters;
 let currentData;
+let reportSnapshot;
 let detailView = 'monthly';
 
 const formatValue = (formatter, value, unit = '') => Number.isFinite(value) ? formatter.format(value) + unit : 'Нет данных';
@@ -334,6 +336,8 @@ async function loadOverview(selection) {
    const controller = new AbortController();
    pendingRequest = controller;
    resetExplanation();
+   exportsPanel.hidden = true;
+   reportSnapshot = null;
    currentData = null;
    metrics.replaceChildren();
    charts.hidden = detailsPanel.hidden = emptyResults.hidden = true;
@@ -351,6 +355,11 @@ async function loadOverview(selection) {
       }, controller.signal);
       if (controller.signal.aborted) return;
       render(selection, mapAnalytics(result, selection.type));
+      // Отчёт использует тот же снимок, что и показатели на экране.
+      if (result.filters) {
+         reportSnapshot = result;
+         exportsPanel.hidden = false;
+      }
       void loadExplanation(result.snapshot_id, controller);
    } catch (error) {
       if (controller.signal.aborted) return;
@@ -460,5 +469,10 @@ copyExplanation.addEventListener('click', async () => {
       if (request === pendingRequest) copyStatus.textContent = 'Выделите текст пояснения и скопируйте вручную.';
    }
 });
+for (const button of exportsPanel.querySelectorAll('[data-report]')) {
+   button.addEventListener('click', () => {
+      if (reportSnapshot) analyticsReports.download(button.dataset.report, reportSnapshot, rowLabel);
+   });
+}
 
 initialize();
