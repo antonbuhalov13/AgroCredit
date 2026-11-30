@@ -218,24 +218,30 @@ function parseLine(line, row) {
       cell.startsWith('"') ? cell.slice(1, -1).replaceAll('""', '"') : cell);
 }
 
-function checkCsv(text) {
+function parseCsvRows(text) {
    const lines = text.split(/\r?\n/);
    while (lines.at(-1) === '') lines.pop();
-   const header = lines.length ? parseLine(lines[0], 1) : [];
-   const csvColumns = header.length >= columns.length && header.length <= extendedColumns.length
-      && header.every((name, index) => name === extendedColumns[index]) ? extendedColumns.slice(0, header.length) : columns;
-   if (!lines.length || JSON.stringify(header) !== JSON.stringify(csvColumns)) {
-      throw new Error('Заголовок CSV не совпадает с шаблоном.');
+   if (!lines.length) throw new Error('CSV-файл пуст. Скачайте шаблон и добавьте заявки.');
+   const header = parseLine(lines[0], 1);
+   if (header.length < columns.length || header.length > extendedColumns.length
+      || !header.every((name, index) => name === extendedColumns[index])) {
+      throw new Error('Заголовок CSV не совпадает с шаблоном. Проверьте порядок столбцов и разделитель «;».');
    }
-   let accepted = 0;
+   if (lines.length === 1) throw new Error('В CSV есть только заголовок. Добавьте хотя бы одну заявку.');
+   return lines.slice(1).map((line, index) => {
+      const row = index + 2;
+      if (!line) throw new Error(`Строка ${row}: пустая строка внутри файла.`);
+      const cells = parseLine(line, row);
+      if (cells.length !== header.length) throw new Error(`Строка ${row}: ожидается ${header.length} столбцов, найдено ${cells.length}.`);
+      return { row, record: Object.fromEntries(header.map((name, position) => [name, cells[position]])) };
+   });
+}
+
+function checkCsv(rows) {
+   const acceptedRows = [];
    const seen = new Set();
    const errors = [];
-   for (let index = 1; index < lines.length; index++) {
-      const row = index + 1;
-      if (!lines[index]) throw new Error(`Строка ${row}: пустая строка внутри файла.`);
-      const cells = parseLine(lines[index], row);
-      if (cells.length !== csvColumns.length) throw new Error(`Строка ${row}: ожидается ${csvColumns.length} столбцов.`);
-      const record = Object.fromEntries(csvColumns.map((name, position) => [name, cells[position]]));
+   for (const { row, record } of rows) {
       const date = new Date(record.created_at + 'T00:00:00Z');
       const validDate = /^\d{4}-\d{2}-\d{2}$/.test(record.created_at) && !record.created_at.startsWith('0000')
          && Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === record.created_at;
@@ -244,11 +250,21 @@ function checkCsv(text) {
          : validate(record) || (seen.has(record.id) ? 'Повтор ID внутри файла.' : '');
       if (reason) errors.push({ row, reason });
       else {
-         accepted++;
+         acceptedRows.push({ row, id: record.id });
          seen.add(record.id);
       }
    }
-   return { accepted, errors };
+   return { accepted: acceptedRows.length, rejected: errors.length, errors, acceptedRows };
+}
+
+function importedRows(rows, result) {
+   const { accepted, rejected, errors, errors_truncated } = result;
+   if (!accepted) return [];
+   // Этот ответ API перечисляет только отклонения. Дополнение достоверно при полном списке.
+   if (errors_truncated || errors.length !== rejected || accepted + rejected !== rows.length) return null;
+   const rejectedRows = new Set(errors.map(({ row }) => row));
+   const imported = rows.filter(({ row }) => !rejectedRows.has(row)).map(({ row, record }) => ({ row, id: record.id }));
+   return imported.length === accepted ? imported : null;
 }
 
 const application = document.querySelector('#application');
@@ -260,6 +276,17 @@ const uploadSubmit = document.querySelector('#upload-submit');
 const uploadResult = document.querySelector('#upload-result');
 const errorTable = document.querySelector('#upload-errors');
 const errorRows = errorTable.querySelector('tbody');
+const acceptedPanel = document.querySelector('#upload-accepted');
+const acceptedTitle = document.querySelector('#accepted-title');
+const acceptedTableRows = acceptedPanel.querySelector('tbody');
+const acceptedPages = document.querySelector('#accepted-pages');
+const acceptedPrevious = document.querySelector('#accepted-prev');
+const acceptedNext = document.querySelector('#accepted-next');
+const acceptedRange = document.querySelector('#accepted-range');
+const uploadFollowup = document.querySelector('#upload-followup');
+const pageSize = 50;
+let acceptedRows = [];
+let acceptedPage = 0;
 const applicationIssues = new Map();
 let applicationRevision = 0;
 application.noValidate = true;
@@ -507,47 +534,93 @@ for (const button of modeButtons) {
    });
 }
 
-fileInput.addEventListener('change', () => {
+function clearUploadDetails() {
    errorTable.hidden = true;
+   errorRows.replaceChildren();
+   acceptedPanel.hidden = true;
+   uploadFollowup.hidden = true;
+   acceptedPanel.open = false;
+   acceptedRows = [];
+   acceptedPage = 0;
+   acceptedTableRows.replaceChildren();
+   fileInput.removeAttribute('aria-invalid');
+}
+
+function renderAcceptedPage() {
+   const start = acceptedPage * pageSize;
+   const end = Math.min(start + pageSize, acceptedRows.length);
+   acceptedTableRows.replaceChildren();
+   for (const { row, id } of acceptedRows.slice(start, end)) {
+      const entry = acceptedTableRows.insertRow();
+      entry.insertCell().textContent = row;
+      entry.insertCell().textContent = id;
+   }
+   acceptedPrevious.disabled = start === 0;
+   acceptedNext.disabled = end === acceptedRows.length;
+   acceptedPages.hidden = acceptedRows.length <= pageSize;
+   acceptedRange.textContent = `${start + 1}–${end} из ${acceptedRows.length}`;
+}
+
+acceptedPrevious.addEventListener('click', () => {
+   acceptedPage--;
+   renderAcceptedPage();
+});
+acceptedNext.addEventListener('click', () => {
+   acceptedPage++;
+   renderAcceptedPage();
+});
+
+fileInput.addEventListener('change', () => {
+   clearUploadDetails();
    showResult(uploadResult, '');
 });
+upload.noValidate = true;
 upload.addEventListener('submit', async (event) => {
    event.preventDefault();
    if (uploadSubmit.disabled) return;
+   clearUploadDetails();
    const file = fileInput.files[0];
-   if (!file) return;
-   errorTable.hidden = true;
-   errorRows.replaceChildren();
-   if (!/\.csv$/i.test(file.name) || file.size > 5 * 1024 * 1024) {
-      showResult(uploadResult, 'Выберите CSV-файл размером до 5 МБ.', true);
+   if (!file || !/\.csv$/i.test(file.name) || file.size > 5 * 1024 * 1024) {
+      showResult(uploadResult, file ? 'Выберите CSV-файл размером до 5 МБ.' : 'Выберите CSV-файл для проверки.', true);
+      fileInput.setAttribute('aria-invalid', 'true');
+      fileInput.focus();
       return;
    }
    uploadSubmit.disabled = fileInput.disabled = true;
    showResult(uploadResult, agroApi.enabled ? 'Загружаем файл…' : 'Проверяем файл…');
    try {
-      let result;
-      if (agroApi.enabled) {
-         result = await agroApi.uploadCsv(file);
-      } else {
-         const bytes = await file.arrayBuffer();
-         let text;
-         try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
-         catch { throw new Error('Сохраните CSV в кодировке UTF-8.'); }
-         result = checkCsv(text);
+      const bytes = await file.arrayBuffer();
+      let text;
+      try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+      catch { throw new Error('Сохраните CSV в кодировке UTF-8.'); }
+      const rows = parseCsvRows(text);
+      const result = agroApi.enabled ? await agroApi.uploadCsv(file) : checkCsv(rows);
+      if (!Number.isSafeInteger(result?.accepted) || result.accepted < 0 || !Array.isArray(result.errors)) {
+         throw new Error('Сервер не вернул результат импорта в ожидаемом формате.');
       }
       const { accepted, errors, rejected = errors.length } = result;
       const limit = 200;
       const note = rejected > Math.min(errors.length, limit) ? ' Показана часть ошибок.' : '';
       const action = agroApi.enabled ? 'Загружены' : 'Прошли проверку';
-      showResult(uploadResult, `${action}: ${accepted}. Отклонены: ${rejected}.${note}`);
+      const confirmed = agroApi.enabled ? importedRows(rows, { ...result, rejected }) : result.acceptedRows;
+      const acceptedNote = confirmed === null ? ' Номера загруженных строк недоступны в ответе сервера.' : '';
+      showResult(uploadResult, `${action}: ${accepted}. Отклонены: ${rejected}.${note}${acceptedNote}`, !accepted && rejected > 0);
       for (const { row, reason, message } of errors.slice(0, limit)) {
          const entry = errorRows.insertRow();
          entry.insertCell().textContent = row;
          entry.insertCell().textContent = reason || message;
       }
       errorTable.hidden = errors.length === 0;
+      uploadFollowup.hidden = !agroApi.enabled || !accepted;
+      if (confirmed?.length) {
+         acceptedRows = confirmed;
+         acceptedTitle.textContent = `${agroApi.enabled ? 'Загруженные строки' : 'Строки, прошедшие проверку'} (${acceptedRows.length})`;
+         acceptedPanel.hidden = false;
+         renderAcceptedPage();
+      }
    } catch (error) {
       showResult(uploadResult, error.message, true);
+      fileInput.setAttribute('aria-invalid', 'true');
    } finally {
       uploadSubmit.disabled = fileInput.disabled = false;
    }

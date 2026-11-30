@@ -114,7 +114,7 @@
          <p class="caption" id="file-format">UTF-8, разделитель «;», до 5 МБ. Для цели other заполните purpose_details. Для варианта «Другое» в профессии (17) или сфере предприятия (7) укажите название и ответ yes, no или unsure по образцу в шаблоне. Для значений из справочника эти поля оставьте пустыми. Старые форматы CSV также поддерживаются.</p>
          <form id="upload">
             <label class="field file-field" for="csv-file">Выберите CSV-файл
-               <input id="csv-file" type="file" accept=".csv,text/csv" aria-describedby="file-format" required>
+               <input id="csv-file" type="file" accept=".csv,text/csv" aria-describedby="file-format upload-result" required>
             </label>
             <div class="actions">
                <button class="primary" type="submit" id="upload-submit">Проверить CSV</button>
@@ -122,13 +122,28 @@
             </div>
             <p id="upload-result" class="feedback" role="status"></p>
          </form>
-         <div id="upload-errors" class="table-scroll" hidden>
+         <div id="upload-errors" class="table-scroll" tabindex="0" role="region" aria-label="Причины отклонения строк" hidden>
             <table>
                <caption>Причины отклонения строк</caption>
                <thead><tr><th scope="col">Строка</th><th scope="col">Причина</th></tr></thead>
                <tbody></tbody>
             </table>
          </div>
+         <details id="upload-accepted" class="import-accepted" hidden>
+            <summary id="accepted-title">Принятые строки</summary>
+            <div class="table-scroll" tabindex="0" role="region" aria-labelledby="accepted-title">
+               <table>
+                  <thead><tr><th scope="col">Строка в файле</th><th scope="col">ID заявки</th></tr></thead>
+                  <tbody></tbody>
+               </table>
+            </div>
+            <div class="actions" id="accepted-pages" hidden>
+               <button class="secondary" type="button" id="accepted-prev">Назад</button>
+               <button class="secondary" type="button" id="accepted-next">Дальше</button>
+               <span class="caption" id="accepted-range" role="status"></span>
+            </div>
+         </details>
+         <p class="detail-note" id="upload-followup" hidden><a href="index.html?mode=api">Перейти к аналитике</a></p>
       </section>
       <footer>АгроКредит · Учебный прототип</footer>
    </main>
