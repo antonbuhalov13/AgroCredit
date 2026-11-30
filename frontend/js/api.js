@@ -15,8 +15,10 @@ const agroApi = (() => {
       }
       const data = await response.json().catch(() => null);
       if (!response.ok || !data) {
-         throw new Error(data?.errors?.map(({ message }) => message).join(' ')
-            || data?.error?.message || `Сервер вернул некорректный ответ (HTTP ${response.status}).`);
+         const issues = Array.isArray(data?.errors) ? data.errors : [];
+         const message = issues.map((item) => item?.message).filter(Boolean).join(' ')
+            || data?.error?.message || `Сервер вернул некорректный ответ (HTTP ${response.status}).`;
+         throw Object.assign(new Error(message), { status: response.status, issues });
       }
       return data;
    }

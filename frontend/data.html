@@ -48,10 +48,12 @@
                <div class="fields fields-three">
                   <label class="field">Регион <select name="region" required></select></label>
                   <label class="field">Кредитный продукт <select name="product_type" required></select></label>
-                  <label class="field">Цель кредита <select name="purpose" required></select></label>
-                  <label class="field fields-full-row" id="purpose-details-field" hidden>Своя цель кредита
-                     <input name="purpose_details" type="text" minlength="3" maxlength="200" aria-describedby="purpose-help" disabled>
+                  <label class="field">Цель кредита
+                     <select name="purpose" aria-describedby="purpose-help" required></select>
                      <span class="caption" id="purpose-help">Сначала выберите кредитный продукт.</span>
+                  </label>
+                  <label class="field fields-full-row" id="purpose-details-field" hidden>Своя цель кредита
+                     <input name="purpose_details" type="text" minlength="3" maxlength="200" disabled>
                   </label>
                   <div class="fields fields-two fields-full-row">
                      <label class="field">Сумма, ₽ <input name="loan_amount" type="text" inputmode="decimal" placeholder="Например, 480000" required></label>

@@ -534,6 +534,15 @@ button:focus-visible, .field :is(input, select):focus-visible, .table-scroll:foc
    color: #963927;
 }
 
+.field-error {
+   color: #963927;
+   font-size: .82rem;
+}
+
+.field [aria-invalid="true"] {
+   border-color: #a94e3a;
+}
+
 .table-scroll {
    overflow-x: auto;
    margin-top: 1rem;
