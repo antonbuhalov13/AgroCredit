@@ -113,9 +113,15 @@
          <h2 id="import-title">Импорт CSV</h2>
          <p class="caption" id="file-format">UTF-8, разделитель «;», до 5 МБ. Для цели other заполните purpose_details. Для варианта «Другое» в профессии (17) или сфере предприятия (7) укажите название и ответ yes, no или unsure по образцу в шаблоне. Для значений из справочника эти поля оставьте пустыми. Старые форматы CSV также поддерживаются.</p>
          <form id="upload">
-            <label class="field file-field" for="csv-file">Выберите CSV-файл
-               <input id="csv-file" type="file" accept=".csv,text/csv" aria-describedby="file-format upload-result" required>
-            </label>
+            <div class="field file-field">
+               <span id="csv-file-label">Выберите CSV-файл</span>
+               <div class="file-input-row" role="group" aria-labelledby="csv-file-label">
+                  <input id="csv-file" type="file" accept=".csv,text/csv" hidden>
+                  <button class="browse-file" id="browse-csv-file" type="button" aria-describedby="file-format upload-result">Обзор…</button>
+                  <span class="file-name" id="csv-file-name" aria-live="polite">Файл не выбран</span>
+                  <button class="clear-file" id="clear-csv-file" type="button" aria-label="Убрать выбранный CSV-файл" title="Убрать выбранный файл" hidden>×</button>
+               </div>
+            </div>
             <div class="actions">
                <button class="primary" type="submit" id="upload-submit">Проверить CSV</button>
                <button class="secondary" id="download-template" type="button">Скачать шаблон</button>

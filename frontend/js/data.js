@@ -270,6 +270,9 @@ function importedRows(rows, result) {
 const application = document.querySelector('#application');
 const upload = document.querySelector('#upload');
 const fileInput = document.querySelector('#csv-file');
+const browseFile = document.querySelector('#browse-csv-file');
+const fileName = document.querySelector('#csv-file-name');
+const clearFile = document.querySelector('#clear-csv-file');
 const applicationResult = document.querySelector('#application-result');
 const applicationSubmit = document.querySelector('#application-submit');
 const uploadSubmit = document.querySelector('#upload-submit');
@@ -543,7 +546,7 @@ function clearUploadDetails() {
    acceptedRows = [];
    acceptedPage = 0;
    acceptedTableRows.replaceChildren();
-   fileInput.removeAttribute('aria-invalid');
+   browseFile.removeAttribute('aria-invalid');
 }
 
 function renderAcceptedPage() {
@@ -570,9 +573,21 @@ acceptedNext.addEventListener('click', () => {
    renderAcceptedPage();
 });
 
-fileInput.addEventListener('change', () => {
+function resetUploadResult() {
+   const file = fileInput.files[0];
+   fileName.textContent = file?.name ?? 'Файл не выбран';
+   fileName.title = file?.name ?? '';
+   clearFile.hidden = !file;
    clearUploadDetails();
    showResult(uploadResult, '');
+}
+
+browseFile.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', resetUploadResult);
+clearFile.addEventListener('click', () => {
+   fileInput.value = '';
+   resetUploadResult();
+   browseFile.focus();
 });
 upload.noValidate = true;
 upload.addEventListener('submit', async (event) => {
@@ -582,11 +597,11 @@ upload.addEventListener('submit', async (event) => {
    const file = fileInput.files[0];
    if (!file || !/\.csv$/i.test(file.name) || file.size > 5 * 1024 * 1024) {
       showResult(uploadResult, file ? 'Выберите CSV-файл размером до 5 МБ.' : 'Выберите CSV-файл для проверки.', true);
-      fileInput.setAttribute('aria-invalid', 'true');
-      fileInput.focus();
+      browseFile.setAttribute('aria-invalid', 'true');
+      browseFile.focus();
       return;
    }
-   uploadSubmit.disabled = fileInput.disabled = true;
+   uploadSubmit.disabled = browseFile.disabled = clearFile.disabled = true;
    showResult(uploadResult, agroApi.enabled ? 'Загружаем файл…' : 'Проверяем файл…');
    try {
       const bytes = await file.arrayBuffer();
@@ -620,9 +635,9 @@ upload.addEventListener('submit', async (event) => {
       }
    } catch (error) {
       showResult(uploadResult, error.message, true);
-      fileInput.setAttribute('aria-invalid', 'true');
+      browseFile.setAttribute('aria-invalid', 'true');
    } finally {
-      uploadSubmit.disabled = fileInput.disabled = false;
+      uploadSubmit.disabled = browseFile.disabled = clearFile.disabled = false;
    }
 });
 
