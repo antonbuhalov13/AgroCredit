@@ -13,6 +13,7 @@ const filterError = document.querySelector('#filter-error');
 const categoryLabel = document.querySelector('#category-label');
 const detailButtons = document.querySelectorAll('.detail-modes button');
 const details = document.querySelector('#details');
+const detailsGuide = document.querySelector('#details-guide');
 const detailsNote = document.querySelector('#details-note');
 const structureButton = document.querySelector('[data-view="structure"]');
 const summary = document.querySelector('#selection-summary');
@@ -38,6 +39,17 @@ let appliedFilters;
 let currentData;
 let reportSnapshot;
 let detailView = 'monthly';
+
+const detailGuides = {
+   monthly: 'Сравните, сколько заявок поступило в каждом месяце. Если в одни и те же месяцы заявок обычно больше, на это время можно выделить больше сотрудников для их обработки.',
+   category: {
+      individual: 'Посмотрите, от людей каких профессий поступило больше всего заявок. Например, выберите в фильтре «Агроном» и откройте «Цели», чтобы узнать, на что агрономы просят кредит.',
+      company: 'Посмотрите, из каких отраслей сельского хозяйства поступило больше заявок. Выберите интересующую сферу в фильтре и откройте «Цели», чтобы узнать, на что этим предприятиям нужны деньги.',
+   },
+   purpose: 'Посмотрите, на что клиенты чаще всего просят деньги. По самым частым целям можно подготовить примеры расчёта кредита для консультаций.',
+   product: 'Посмотрите, на какие виды кредитов подают больше всего заявок. Это поможет решить, условия каких кредитов сотрудникам стоит подробнее разбирать на консультациях.',
+   structure: 'Сравните долю одной и той же группы в разные месяцы. Например, рост с 20 % до 30 % означает, что раньше на эту группу приходилось две заявки из десяти, а теперь три.',
+};
 
 const formatValue = (formatter, value, unit = '') => Number.isFinite(value) ? formatter.format(value) + unit : 'Нет данных';
 const shareFraction = (percent) => Number.isFinite(percent) ? percent / 100 : null;
@@ -128,6 +140,7 @@ function distributionDetails() {
 
 function renderDetails() {
    if (!currentData) return;
+   detailsGuide.textContent = detailView === 'category' ? detailGuides.category[appliedFilters.type] : detailGuides[detailView];
    const monthly = detailView === 'monthly';
    const structure = detailView === 'structure';
    details.classList.toggle('distribution-table', !monthly && !structure);
